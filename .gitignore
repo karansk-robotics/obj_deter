@@ -1,7 +1,22 @@
+# Downloaded dataset (CC-BY-4.0, huggingface.co/datasets/bop-benchmark/tless) -- not ours to redistribute
+# in a code repo, and ~1.8 GB. See README.md "Data" section for where to get it.
 bop_tless/
+
+# Generated media -- large, reproducible from the scripts
+*.mp4
+pose_frame_*.png
+tless_video_stills*.png
+
+# Python
 __pycache__/
 *.pyc
-*.mp4
-*.npz
-pose_frame_*.png
-tless_video_stills2.png
+
+# Superseded intermediate debugging logs (see AGENT.md for why each run exists). The three that back the
+# numbers actually reported in README.md/AGENT.md are kept: tless_run5.log, verify4.log, verified.log.
+tless_run4.log
+verify.log
+verify2.log
+verify3.log
+tless_video2.log
+pose_video.log
+diag.log
