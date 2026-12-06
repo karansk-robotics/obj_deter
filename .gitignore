@@ -1,0 +1,7 @@
+bop_tless/
+__pycache__/
+*.pyc
+*.mp4
+*.npz
+pose_frame_*.png
+tless_video_stills2.png

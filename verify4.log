@@ -1,0 +1,29 @@
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796564478.426215 3998409 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1796564478.589408 3998409 cpu_feature_guard.cc:227] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX_VNNI AVX_VNNI_INT8 AVX_NE_CONVERT FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796564479.896718 3998409 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+
+equivalence check: 10 frames, 0 mismatching regions/frames (0 expected)
+
+pose estimator supports (has a mesh for): ['obj01', 'obj04', 'obj03', 'obj02', 'obj09', 'obj23', 'obj07', 'obj24', 'obj20']
+  obj03    iou 0.80  rot_err   43.9 deg  trans_err   107.5 mm  icp_fit inf mm
+  obj01    iou 0.74  rot_err   63.9 deg  trans_err   118.4 mm  icp_fit inf mm
+  obj03    iou 0.77  rot_err  165.1 deg  trans_err    26.7 mm  icp_fit 7.63 mm
+  obj01    iou 0.73  rot_err   96.3 deg  trans_err    32.8 mm  icp_fit 8.34 mm
+  obj01    iou 0.70  rot_err   88.0 deg  trans_err   732.6 mm  icp_fit inf mm
+  obj03    iou 0.79  rot_err   87.3 deg  trans_err    24.2 mm  icp_fit 7.51 mm
+  obj01    iou 0.78  rot_err  126.6 deg  trans_err    72.2 mm  icp_fit inf mm
+  obj03    iou 0.79  rot_err  138.5 deg  trans_err    28.9 mm  icp_fit 8.84 mm
+  obj01    iou 0.72  rot_err  125.1 deg  trans_err    20.0 mm  icp_fit 7.30 mm
+  obj03    iou 0.81  rot_err  129.3 deg  trans_err    21.8 mm  icp_fit 7.68 mm
+  obj03    iou 0.79  rot_err  113.2 deg  trans_err    67.6 mm  icp_fit 12.85 mm
+  obj01    iou 0.73  rot_err   88.8 deg  trans_err  4081.3 mm  icp_fit inf mm
+  obj03    iou 0.75  rot_err  174.5 deg  trans_err    27.7 mm  icp_fit 8.52 mm
+  obj01    iou 0.73  rot_err  114.0 deg  trans_err    27.7 mm  icp_fit 7.14 mm
+  obj03    iou 0.80  rot_err  143.6 deg  trans_err    26.4 mm  icp_fit 7.64 mm
+
+189 accepted detections with ICP pose vs ground truth:
+  rotation error   median 112.7 deg   (note: without symmetry-awareness, a symmetric part flipped 180 deg still scores as a large rotation error even if visually identical)
+  translation error median 48.1 mm

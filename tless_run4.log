@@ -1,0 +1,19 @@
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796563651.458498 3703936 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1796563651.634314 3703936 cpu_feature_guard.cc:227] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX_VNNI AVX_VNNI_INT8 AVX_NE_CONVERT FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796563653.072397 3703936 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+T-LESS real-sensor test. Parts: ['obj01', 'obj04', 'obj03', 'obj02', 'obj09', 'obj23', 'obj07', 'obj24', 'obj20']
+gallery scenes ['000009', '000010', '000005', '000002']  calib scenes ['000020', '000008', '000011', '000006']  held-out test scenes ['000007', '000012', '000013', '000014', '000017', '000019', '000001']
+gallery crops per part: {'obj01': 20, 'obj04': 20, 'obj03': 20, 'obj02': 20, 'obj09': 20, 'obj23': 17, 'obj07': 20, 'obj24': 20, 'obj20': 20}
+  WARNING: 99% precision not reachable on this calibration set; best achievable 46.7% at T=0.72 M=0.05 (coverage 0.5%)
+
+HELD-OUT real test (scenes 000007-000001, never used for gallery/thresholds):
+  real part instances seen by camera : 607
+  regions found by the pipeline (total, incl. non-target objects/background) : 13417
+  accepted (passed the gate)          : 193
+  accepted AND correct identity        : 161
+  PRECISION on accepted detections     : 83.4%  (95% CI 77.5%-88.0%)
+  coverage (share of regions accepted) : 1.4%
+  latency (describe, per FRAME not per object): median 191 ms  p95 282 ms  p99 330 ms  max 722 ms

@@ -1,0 +1,17 @@
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796564749.042390 4073650 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1796564749.390517 4073650 cpu_feature_guard.cc:227] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX_VNNI AVX_VNNI_INT8 AVX_NE_CONVERT FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796564751.696344 4073650 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+
+=== BASELINE (appearance+size only) ===
+  real part instances: 1200   accepted: 277   correct: 189
+  PRECISION: 68.2%  (95% CI 62.5%-73.4%)   coverage: 3.1%
+  latency per frame: median 175 ms  p95 367 ms  max 873 ms
+
+=== FIX #1 (mesh-shape verified) ===
+  real part instances: 1200   accepted: 140   correct: 91
+  PRECISION: 65.0%  (95% CI 56.8%-72.4%)   coverage: 1.6%
+  latency per frame: median 171 ms  p95 12694 ms  max 35534 ms
+  shape (ICP) verification actually ran on: 199 of 9000 total candidate regions (2.21%)
