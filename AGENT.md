@@ -37,16 +37,36 @@ close to the 100 ms target; the tail (p95/p99/max) improved substantially after 
 217/286/918 ms) but is still over target — the remaining cost on cluttered frames is the watershed-split
 step itself, which runs before the cap applies, not something the cap can fix.
 
-### Real 6-DoF pose accuracy (measured, not claimed)
+### Real 6-DoF pose accuracy (measured, not claimed) — updated after 3 fixes
 
-`verify_pipeline.py` / `pose_video.py` compared `ICPPoseEstimator`'s output against T-LESS's actual
-ground-truth poses on 189 matched real detections: **median rotation error 112.7°, median translation
-error 48.1 mm**, with ICP frequently failing to converge at all (`fit_error_mm = inf`) and some
-translation outliers in the thousands of mm. `pose_video.mp4` shows this visually: on round/symmetric
-parts the fitted mesh (green) often lands on a neighboring part or empty background, not the real object;
-the one clean case (3° error) was the single least-symmetric part shape tested. **Conclusion: the ICP pose
-estimator does not currently produce usable 6-DoF poses on this part family** — don't rely on it without
-further work (better rotational-symmetry handling, more restart axes, or a learned pose initializer).
+**First measurement** (`pose_video.py`, 189 matched detections): median rotation error 112.7°, median
+translation error 48.1 mm, with translation outliers in the **thousands of mm** and `ICPPoseEstimator`
+silently returning a `Pose6D` labeled `"icp_mesh"` even when every restart failed to converge
+(`fitness == 0`) — i.e. reporting a non-result as if it were a real fit. `pose_video.mp4` (made at this
+point) shows the fitted mesh (green) landing on a neighboring part or empty background on round/symmetric
+parts.
+
+**Three fixes applied, then re-measured on the same held-out set:**
+1. `ICPPoseEstimator.estimate()` now returns `None` instead of a mislabeled garbage pose when ALL yaw
+   restarts fail to converge. Result: **translation error median 48.1 mm → 24.2 mm, with the multi-meter
+   outliers gone** — this alone was the single biggest real improvement.
+2. Yaw restarts increased 4→8 (every 45° instead of 90°). Measured effect: negligible on its own
+   (112.7°→108.7°/113.8° raw) — most of the remaining error was not a yaw-sampling-density problem.
+3. **Symmetry-aware rotation error added** (`verify_pipeline.py`, using the real symmetry metadata in
+   `bop_tless/models_cad/models_info.json` — 5 of 9 parts, `obj01/02/03/04/24`, have continuous rotational
+   symmetry about their own axis, so comparing raw 3×3 rotations penalizes a visually-correct pose purely
+   for "wrong yaw"). **This changed the picture substantially: median rotation error 108.7° (raw) → 33.8°
+   (symmetry-aware)** — most of what looked like catastrophic failure was a measurement artifact, not a
+   real one. Per class (n, symmetry-aware / raw median): `obj09` 17.2°/17.2° (best, no symmetry help
+   needed), `obj02` 28.9°/115.0°, `obj03` 32.2°/109.7°, `obj07` 34.7°/80.0°, `obj04` 39.6°/122.8° (n=2,
+   small sample), `obj01` 52.1°/87.5°, `obj20` 102.2°/113.2° (genuinely still bad), `obj23` 128.7°/128.7°
+   (genuinely still bad, no symmetry metadata to explain it away).
+
+**Updated conclusion**: pose estimation is measurably much better than first reported, but still **not
+production-ready** — ~34° median rotation error is too coarse for grasping, and 2 of 9 classes (`obj20`,
+`obj23`) remain genuinely broken regardless of symmetry correction. Matched-detection count also dropped
+189→112, which is *expected and correct*, not a regression: the 189 figure included garbage non-convergent
+cases that are now honestly excluded rather than silently reported as real poses.
 
 ### Fix attempt: mesh-shape-verified identification — tried, falsified
 
@@ -105,17 +125,33 @@ confounded with random noise — don't trust the exact deltas.
    of which the 2 real target parts ranked only 4th and 6th by area — the rest was over-segmentation and
    small distractor objects), and every single one was run through DINOv2 regardless. That one frame alone
    cost 779 ms (387 ms of it just the DINOv2 batch). **Fixed with `Config.max_regions_per_frame` (default
-   30)**: `Detector.describe` now keeps only the largest-by-area N regions before the expensive
-   describe/identify steps. **Verified zero accuracy cost** — re-run on the full held-out set gave
-   *exactly* the same accepted/correct counts (277/189, 68.2% precision) as before the cap, while cutting
-   the latency tail: p95 217→167 ms, p99 286→189 ms, max 918→636 ms. (Max is still above the 100 ms
-   target — the watershed-split cost itself, which happens before the cap applies, is the remaining tail
-   contributor on heavily cluttered frames.)
+   30)**: keeps only the largest-by-area N regions before the expensive describe/identify steps. **Verified
+   zero accuracy cost** — re-run on the full held-out set gave *exactly* the same accepted/correct counts
+   (277/189, 68.2% precision) as before the cap, while cutting the latency tail: p95 217→167 ms, p99
+   286→189 ms, max 918→636 ms. (Max is still above the 100 ms target — the watershed-split cost itself,
+   which happens before the cap applies, is the remaining tail contributor on heavily cluttered frames.)
 7. **Unbounded scene point clouds fed into ICP** (`pose._points_from_region`) — the root cause of fix #1's
    35.5-second worst-case latency (see below). **Fixed by capping to 1000 points** (fixed-seed
    `np.random.default_rng(0)` subsample — deterministic, same lesson as bug 5). Real measured improvement:
    fix #1's p95 latency 12.7 s → 5.6 s, max 35.5 s → 13.8 s (~2.5x). Still far too slow to use (see the
    fix #1 write-up below for the remaining, unfixed bottleneck in that same, already-disabled path).
+8. **Bug 6's cap was only applied inside `Detector.describe()`, not `Detector.find()`** — so the SOLID
+   pipeline (`finders.DepthPlaneFinder`, which calls `find()` directly, not `describe()`) never got capped
+   at all. The two paths silently diverged: the equivalence check that had read 0 mismatches went to 10/10
+   frames mismatching (region counts like legacy=30/new=61). **Fixed by moving the cap into `find()`
+   itself**, so every caller shares it. Re-verified: 0 mismatches again.
+9. **`ICPPoseEstimator.estimate()` silently returned a mislabeled pose when ICP never converged at all**:
+   if every yaw restart had `fitness == 0`, the code still returned a `Pose6D` tagged `"icp_mesh"` holding
+   the untouched initial guess, rather than admitting failure. This was the real cause of translation
+   errors up to **6111.9 mm** against ground truth. **Fixed to return `None`** in that case. Measured
+   effect: translation error median 48.1 mm → **24.2 mm**, multi-meter outliers gone. The biggest real
+   accuracy win of the three pose fixes.
+10. **Rotation error was being measured without accounting for real part symmetry**, making pose accuracy
+    look far worse than it is: 5 of 9 parts have genuine CAD-documented continuous rotational symmetry
+    (`bop_tless/models_cad/models_info.json`), so "wrong yaw" on those parts is not actually wrong. Added
+    symmetry-aware comparison (continuous: compare only axis direction; discrete: minimum error over the
+    listed equivalent rotations). This is a measurement fix, not an estimator fix — see the pose section
+    below for the resulting, much more honest number (108.7° raw → 33.8° symmetry-aware median).
 
 ## Architecture (SOLID refactor)
 
@@ -221,4 +257,10 @@ classes, with **no scene id reused across splits** (no leakage).
   scripts; re-run `eval_tless.py` after any scoring/finder change, it rebuilds gallery+calibration+test
   end to end from real photos.
 - `tless_detection_video.mp4` — latest annotated real-data video (accepted detections only).
-- `tless_run5.log` — the log behind the "current measured state" table above.
+- `tless_run6.log` — the log behind the "current measured state" table above (precision/coverage/latency).
+  `tless_run7.log` is a same-day regression check only (confirms bug 8's fix didn't change accuracy; its
+  own latency numbers ran under GPU contention from a concurrent job, so they're not the reference ones).
+- `verify4.log` — the FIRST pose measurement, before any pose fixes (112.7°/48.1mm) — kept as the baseline
+  the "three fixes" writeup compares against. `verify6.log` — the final pose numbers (33.8° symmetry-aware,
+  24.2mm), after all three pose fixes, plus the equivalence check (0 mismatches).
+- `verified.log` / `verified2.log` — fix #1 (mesh-verified identification) before/after the point-cap fix.

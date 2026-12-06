@@ -108,13 +108,15 @@ scene-split methodology used to avoid leakage between gallery/calibration/test).
 | Precision (held-out, 527 real part instances) | 68.2% (95% CI 62.5–73.4%) | 99% — **not met** |
 | Coverage (share of candidates accepted at all) | 3.6% | — |
 | Latency, median / p95 / max | 115 ms / 167 ms / 636 ms | <100 ms — **median close, tail reduced but not met** |
-| 6-DoF pose: rotation / translation error (ICP, 189 matched detections) | median 112.7° / 48.1 mm | — **not currently usable** |
+| 6-DoF pose: rotation error, symmetry-aware (ICP, 112 matched detections) | median 33.8° (raw, symmetry-naive: 108.7°) | — **improved, still not production-ready** |
+| 6-DoF pose: translation error | median 24.2 mm | — improved from 48.1 mm after fixing a silent-failure bug |
 
-`AGENT.md` has the complete, dated account: every bug found and fixed (including a real non-determinism
-bug in the plane-fitting step — the identical frame used to give a different answer on every run), the
-fixes attempted to close the accuracy gap (one, mesh-shape-verified identification, was tried and
-**falsified** — it made precision slightly worse and latency catastrophically worse, and that finding is
-recorded so it isn't retried blindly), and what's recommended to try next.
+`AGENT.md` has the complete, dated account: every bug found and fixed (a non-deterministic plane fit, a
+latency cliff on cluttered scenes, ICP silently reporting a pose when it hadn't actually converged, and a
+rotation-error metric that ignored real part symmetry — each with a measured before/after), the fixes
+attempted to close the accuracy gap (one, mesh-shape-verified identification, was tried and **falsified**
+— it made precision slightly worse and latency catastrophically worse, and that finding is recorded so
+it isn't retried blindly), and what's recommended to try next.
 
 ## Data
 

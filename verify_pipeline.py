@@ -65,13 +65,43 @@ for sc in TEST_SCENES:
             R_gt = np.array(best_g["cam_R_m2c"]).reshape(3, 3); t_gt = np.array(best_g["cam_t_m2c"])
             ang = np.rad2deg(np.arccos(np.clip((np.trace(r.pose.R @ R_gt.T) - 1) / 2, -1, 1)))
             t_err = float(np.linalg.norm(r.pose.t_mm - t_gt))
-            errs.append((r.class_name, ang, t_err, r.pose.fit_error_mm, best_iou))
+            obj_id = OBJ_IDS[NAMES.index(r.class_name)]
+            errs.append((r.class_name, ang, t_err, r.pose.fit_error_mm, best_iou, r.pose.R.copy(), R_gt, obj_id))
             if len(errs) <= 15: print(f"  {r.class_name:8s} iou {best_iou:.2f}  rot_err {ang:6.1f} deg  trans_err {t_err:7.1f} mm  icp_fit {r.pose.fit_error_mm:.2f} mm")
 
 if errs:
     ang = np.array([e[1] for e in errs]); t = np.array([e[2] for e in errs])
     print(f"\n{len(errs)} accepted detections with ICP pose vs ground truth:")
-    print(f"  rotation error   median {np.median(ang):.1f} deg   (note: without symmetry-awareness, a symmetric part flipped 180 deg still scores as a large rotation error even if visually identical)")
-    print(f"  translation error median {np.median(t):.1f} mm")
+    print(f"  rotation error (RAW, symmetry-naive)       median {np.median(ang):.1f} deg")
+    print(f"  translation error                          median {np.median(t):.1f} mm")
+
+    # Symmetry-aware rotation error: 5 of these 9 parts (obj01/02/03/04/24) have CONTINUOUS rotational
+    # symmetry about their own axis per bop_tless/models_cad/models_info.json -- any yaw is visually
+    # identical, so the raw metric above penalizes a correct pose purely for "wrong yaw" on over half the
+    # test set. This is the standard BOP way to measure it: for a continuous-symmetry axis, compare only
+    # the axis direction; for discrete symmetry, take the minimum error over the listed equivalent
+    # rotations (including no transform).
+    sym_info = json.load(open(f"{MESH_DIR}/models_info.json"))
+
+    def sym_angle(R_pred, R_gt, obj_id):
+        info = sym_info[str(obj_id)]
+        cont = info.get("symmetries_continuous")
+        if cont:
+            axis = np.array(cont[0]["axis"], float)
+            a, b = R_pred @ axis, R_gt @ axis
+            return float(np.rad2deg(np.arccos(np.clip(abs(a @ b) / (np.linalg.norm(a) * np.linalg.norm(b)), -1, 1))))
+        best = float(np.rad2deg(np.arccos(np.clip((np.trace(R_pred @ R_gt.T) - 1) / 2, -1, 1))))
+        for s in info.get("symmetries_discrete", []):
+            Rs = np.array(s).reshape(4, 4)[:3, :3]
+            a = float(np.rad2deg(np.arccos(np.clip((np.trace(R_pred @ (R_gt @ Rs).T) - 1) / 2, -1, 1))))
+            best = min(best, a)
+        return best
+
+    sym_ang = np.array([sym_angle(e[5], e[6], e[7]) for e in errs])
+    print(f"  rotation error (SYMMETRY-AWARE)            median {np.median(sym_ang):.1f} deg  <- the honest number")
+    by_class = {}
+    for e, a in zip(errs, sym_ang): by_class.setdefault(e[0], []).append(a)
+    for cls, vals in sorted(by_class.items()):
+        print(f"    {cls:8s} n={len(vals):3d}  symmetry-aware median {np.median(vals):6.1f} deg  (raw median {np.median([e[1] for e in errs if e[0]==cls]):6.1f} deg)")
 else:
     print("\nno accepted detections with ICP pose matched to ground truth in this sample -- coverage is still ~1.5% (see eval_tless.py), so a small sample often finds none")

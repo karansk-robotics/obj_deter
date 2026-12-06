@@ -155,6 +155,12 @@ class Detector:
             for m, bbox in (self._split(blob, hm) if self.cfg.split_touching else [(blob, tuple(int(x) for x in st[i, :4]))]):
                 if m.sum() < self.cfg.min_area_px: continue
                 out.append(dict(mask=m, hm=hm, depth=depth, K=K, plane_frac=frac, bbox=bbox))
+        if len(out) > self.cfg.max_regions_per_frame:
+            # Moved here (from describe()) so EVERY caller of find() gets the same cap, including the SOLID
+            # finders.DepthPlaneFinder, which calls this method directly. Having the cap only in describe()
+            # let the two paths silently diverge -- found by the equivalence check this project already
+            # relies on (verify_pipeline.py) going from 0 mismatches to 10/10 frames mismatching.
+            out = sorted(out, key=lambda o: -o["mask"].sum())[: self.cfg.max_regions_per_frame]
         return out
 
     def _split(self, blob, hm):
@@ -218,16 +224,8 @@ class Detector:
         return torch.nn.functional.normalize(e, dim=1).cpu().numpy()
 
     def describe(self, rgb, depth, K):
-        objs = self.find(depth, K)
+        objs = self.find(depth, K)   # cap to max_regions_per_frame already applied inside find()
         if not objs: return []
-        if len(objs) > self.cfg.max_regions_per_frame:
-            # On a cluttered real scene, watershed can produce dozens of candidate regions (measured: one
-            # real frame gave 52, of which the 2 actual target parts ranked 4th and 6th by area -- the rest
-            # was over-segmentation/small distractor fragments). Describing+identifying every one of them is
-            # where the latency tail comes from (one such frame: 779 ms, of which 387 ms was just DINOv2 on
-            # all 52 crops). Keeping only the largest N is safe in practice (real parts are rarely the
-            # smallest things in frame) and bounds worst-case latency regardless of how cluttered a scene is.
-            objs = sorted(objs, key=lambda o: -o["mask"].sum())[: self.cfg.max_regions_per_frame]
         E = self.embed(rgb, [o["mask"] for o in objs])
         for o, e in zip(objs, E):
             o["emb"] = e
