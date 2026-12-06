@@ -106,8 +106,8 @@ scene-split methodology used to avoid leakage between gallery/calibration/test).
 | Metric | Value | Target |
 |---|---|---|
 | Precision (held-out, 527 real part instances) | 68.2% (95% CI 62.5–73.4%) | 99% — **not met** |
-| Coverage (share of candidates accepted at all) | 3.1% | — |
-| Latency, median / p95 / max | 114 ms / 217 ms / 918 ms | <100 ms — **median close, tail not met** |
+| Coverage (share of candidates accepted at all) | 3.6% | — |
+| Latency, median / p95 / max | 115 ms / 167 ms / 636 ms | <100 ms — **median close, tail reduced but not met** |
 | 6-DoF pose: rotation / translation error (ICP, 189 matched detections) | median 112.7° / 48.1 mm | — **not currently usable** |
 
 `AGENT.md` has the complete, dated account: every bug found and fixed (including a real non-determinism

@@ -16,6 +16,7 @@ class Config:
     model: str = "facebook/dinov2-small"
     min_height_mm: float = 1.5      # a region must stand this far above the table
     min_area_px: int = 14
+    max_regions_per_frame: int = 30  # caps worst-case latency on cluttered scenes; see describe()
     plane_tol_mm: float = 1.5
     w_app: float = 0.85             # appearance is the stronger signal in practice: see w_size note
     w_size: float = 0.15            # size is mainly a GATE (min_size_score); a small weight stops it rescuing
@@ -219,6 +220,14 @@ class Detector:
     def describe(self, rgb, depth, K):
         objs = self.find(depth, K)
         if not objs: return []
+        if len(objs) > self.cfg.max_regions_per_frame:
+            # On a cluttered real scene, watershed can produce dozens of candidate regions (measured: one
+            # real frame gave 52, of which the 2 actual target parts ranked 4th and 6th by area -- the rest
+            # was over-segmentation/small distractor fragments). Describing+identifying every one of them is
+            # where the latency tail comes from (one such frame: 779 ms, of which 387 ms was just DINOv2 on
+            # all 52 crops). Keeping only the largest N is safe in practice (real parts are rarely the
+            # smallest things in frame) and bounds worst-case latency regardless of how cluttered a scene is.
+            objs = sorted(objs, key=lambda o: -o["mask"].sum())[: self.cfg.max_regions_per_frame]
         E = self.embed(rgb, [o["mask"] for o in objs])
         for o, e in zip(objs, E):
             o["emb"] = e

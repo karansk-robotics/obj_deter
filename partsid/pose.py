@@ -21,11 +21,22 @@ from __future__ import annotations
 import numpy as np, cv2
 from .interfaces import PoseEstimator, Region, Pose6D
 
+_rng = np.random.default_rng(0)   # fixed seed: a region's point subsample must be reproducible run-to-run,
+                                   # same lesson as the plane-fit determinism bug this project already hit once
 
-def _points_from_region(region: Region) -> np.ndarray:
-    """The region's own masked pixels, unprojected to 3-D camera-frame millimetres."""
+
+def _points_from_region(region: Region, max_points: int = 1000, rng: np.random.Generator = _rng) -> np.ndarray:
+    """The region's own masked pixels, unprojected to 3-D camera-frame millimetres, capped to `max_points`.
+
+    Real bug this fixes: with no cap, a large or imperfectly-split region fed thousands of points into ICP's
+    correspondence search, which is at best quadratic-ish in point count -- measured consequence: one fix
+    attempt (MeshVerifiedIdentifier) hit a 35.5-SECOND single-frame latency because of this. A few hundred
+    points is plenty for ICP's point-to-plane objective; it does not need every pixel in the mask."""
     K = region.K
     v, u = np.nonzero(region.mask & (region.depth > 0))
+    if len(v) > max_points:
+        idx = rng.choice(len(v), max_points, replace=False)
+        v, u = v[idx], u[idx]
     z = region.depth[v, u].astype(np.float64)
     return np.stack([(u - K.cx) * z / K.fx, (v - K.cy) * z / K.fy, z], axis=1)
 

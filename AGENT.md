@@ -19,8 +19,9 @@ public dataset instead (see "Test data"), not the user's actual parts or camera.
 ## Current measured state (the numbers that matter)
 
 All numbers are from `eval_tless.py` on **real** RGB-D photos (not simulated), with gallery/calibration/
-test scenes hand-assigned to never overlap (see `tless_io.py`). This is the first run after fixing a
-determinism bug (below), so it is the first number that is actually reproducible run-to-run:
+test scenes hand-assigned to never overlap (see `tless_io.py`). This run includes the determinism fix and
+the region-count cap (bugs 5 and 6 below) — precision/accepted/correct are unchanged by the cap (verified:
+identical counts before/after), only the latency tail improved:
 
 | Metric | Value |
 |---|---|
@@ -28,12 +29,13 @@ determinism bug (below), so it is the first number that is actually reproducible
 | Accepted (passed the gate) | 277 |
 | Accepted **and** correctly identified | 189 |
 | **Precision** | **68.2%** (95% CI 62.5–73.4%) — **target is 99%, not met** |
-| Coverage (share of all candidate regions accepted) | 3.1% |
-| Latency (describe, per frame) | median 114 ms, p95 217 ms, p99 286 ms, **max 918 ms** |
+| Coverage (share of all candidate regions accepted) | 3.6% |
+| Latency (describe, per frame) | median 115 ms, p95 167 ms, p99 189 ms, **max 636 ms** |
 
 **Target status: not met, on either axis.** Precision is ~31 points short of 99%. Latency's median is
-close to the 100 ms target but the tail (p95/p99/max) is well over it — the max of 918 ms is a real
-outlier worth investigating (likely a frame where watershed splits a blob into unusually many regions).
+close to the 100 ms target; the tail (p95/p99/max) improved substantially after the region-count cap (was
+217/286/918 ms) but is still over target — the remaining cost on cluttered frames is the watershed-split
+step itself, which runs before the cap applies, not something the cap can fix.
 
 ### Real 6-DoF pose accuracy (measured, not claimed)
 
@@ -57,10 +59,19 @@ dropped 3.1%→1.6%, and p95 latency went from 367 ms to 12.7 SECONDS (max 35.5 
 is itself unreliable on this part family (see pose numbers above) — using an unreliable signal as a
 tie-breaker adds noise, not signal; (2) a real performance bug — the scene point cloud fed to ICP is
 unbounded, so a large or imperfectly-split region makes registration catastrophically slow.
-**`MeshVerifiedIdentifier` exists in the code but is NOT wired into `build_detector()`'s default path** —
-do not enable it without first capping the scene point count, and even then, the pose evidence above
-suggests it is the wrong lever to pull for this part family. Better next steps: a bigger/fine-tuned
-appearance model, or cleaner segmentation — not more ICP-based re-ranking.
+**`MeshVerifiedIdentifier` exists in the code but is NOT wired into `build_detector()`'s default path.**
+
+**Update:** the unbounded-scene-points bug (2) above is fixed — `pose._points_from_region` now caps to 1000
+points (fixed-seed `np.random.default_rng(0)`, deterministic, same lesson as the plane-fit determinism bug).
+Re-measured after the fix: p95 latency 12.7 s → **5.6 s**, max 35.5 s → **13.8 s** — a real ~2.5x
+improvement, but **still catastrophically slow**, and precision is still unchanged (65.0%, still not
+better than baseline). The point cap was not the only bottleneck: `MeshVerifiedIdentifier._shape_fit_score`
+recomputes the target point cloud's normals (`tgt.estimate_normals(...)`) freshly **inside the per-candidate
+loop** — once per candidate (up to `top_k=3`) × up to 6 yaw restarts each — instead of once per region. That
+redundant recomputation was not fixed, since this path is already falsified on accuracy grounds (root cause
+(1) above still holds: ICP itself is unreliable on this part family, confirmed separately by the real 6-DoF
+pose numbers) — optimizing a path that doesn't help wasn't judged worth further effort. **Still do not
+enable this path.** Better next steps remain: a bigger/fine-tuned appearance model, or cleaner segmentation.
 
 **Do not quote 57%, 77.7%, or 83.4% as current results** — those numbers exist in the chat history but
 were all measured *before* the plane-fit determinism bug below was fixed, meaning the detector gave a
@@ -90,6 +101,21 @@ confounded with random noise — don't trust the exact deltas.
    deterministic, iteratively-trimmed least-squares plane fit (closed-form SVD, no RANSAC at all) in
    `Detector.height_map`. This is also **~2x faster** (median 18.4 ms vs 38 ms for the plane fit alone) —
    found while chasing the bug, not a separate optimization pass.
+6. **A cluttered real scene could produce dozens of candidate regions** (measured: one real frame gave 52,
+   of which the 2 real target parts ranked only 4th and 6th by area — the rest was over-segmentation and
+   small distractor objects), and every single one was run through DINOv2 regardless. That one frame alone
+   cost 779 ms (387 ms of it just the DINOv2 batch). **Fixed with `Config.max_regions_per_frame` (default
+   30)**: `Detector.describe` now keeps only the largest-by-area N regions before the expensive
+   describe/identify steps. **Verified zero accuracy cost** — re-run on the full held-out set gave
+   *exactly* the same accepted/correct counts (277/189, 68.2% precision) as before the cap, while cutting
+   the latency tail: p95 217→167 ms, p99 286→189 ms, max 918→636 ms. (Max is still above the 100 ms
+   target — the watershed-split cost itself, which happens before the cap applies, is the remaining tail
+   contributor on heavily cluttered frames.)
+7. **Unbounded scene point clouds fed into ICP** (`pose._points_from_region`) — the root cause of fix #1's
+   35.5-second worst-case latency (see below). **Fixed by capping to 1000 points** (fixed-seed
+   `np.random.default_rng(0)` subsample — deterministic, same lesson as bug 5). Real measured improvement:
+   fix #1's p95 latency 12.7 s → 5.6 s, max 35.5 s → 13.8 s (~2.5x). Still far too slow to use (see the
+   fix #1 write-up below for the remaining, unfixed bottleneck in that same, already-disabled path).
 
 ## Architecture (SOLID refactor)
 
